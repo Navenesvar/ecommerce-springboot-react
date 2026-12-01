@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import api from "../services/api";
+import { getErrorMessage } from "../utils/errors";
 
 function Login() {
 
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
+    const [error, setError] = useState("");
 
     const navigate = useNavigate();
 
@@ -28,13 +30,11 @@ function Login() {
                 response.data.token
             );
 
-            alert("Login Successful");
-
             navigate("/products");
 
-        } catch (error) {
+        } catch (err) {
 
-            alert("Invalid Email Or Password");
+            setError(getErrorMessage(err, "Login failed"));
         }
     };
 
@@ -68,6 +68,10 @@ function Login() {
                     >
                         Login to continue shopping
                     </p>
+
+                    {error && (
+                        <div className="alert alert-danger">{error}</div>
+                    )}
 
                     <form onSubmit={login}>
 

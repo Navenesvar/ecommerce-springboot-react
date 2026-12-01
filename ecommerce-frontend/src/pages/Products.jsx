@@ -2,65 +2,53 @@ import { useEffect, useState } from "react";
 import api from "../services/api";
 import Navbar from "../components/Navbar";
 import ProductCard from "../components/ProductCard";
+import Pagination from "../components/Pagination";
+import { getErrorMessage } from "../utils/errors";
+
+const PAGE_SIZE = 9;
 
 function Products() {
 
-    const [products, setProducts] =
-        useState([]);
+    const [data, setData] = useState({ content: [], page: 0, totalPages: 0 });
+    const [page, setPage] = useState(0);
+    const [search, setSearch] = useState("");
+    const [query, setQuery] = useState("");
+    const [error, setError] = useState("");
 
-    const [search, setSearch] =
-        useState("");
+    // Wait until the user stops typing before searching the server.
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            setQuery(search.trim());
+            setPage(0);
+        }, 350);
+        return () => clearTimeout(timer);
+    }, [search]);
 
     useEffect(() => {
+        let cancelled = false;
 
-        loadProducts();
-
-    }, []);
-    const deleteProduct = async (id) => {
-    try {
-        await api.delete(
-            `/products/${id}`,
-            {
-                headers: {
-                    Authorization:
-                        "Bearer " +
-                        localStorage.getItem("token")
+        api.get("/products", { params: { q: query || undefined, page, size: PAGE_SIZE } })
+            .then((response) => {
+                if (!cancelled) {
+                    setData(response.data);
+                    setError("");
                 }
-            }
-        );
+            })
+            .catch((err) => {
+                if (!cancelled) setError(getErrorMessage(err, "Could not load products"));
+            });
 
-        setProducts(products =>
-            products.filter(product => product.id !== id)
-        );
+        return () => { cancelled = true; };
+    }, [query, page]);
 
-    } catch (error) {
-        console.log(error);
-    }
-};
-
-    const loadProducts = async () => {
-
+    const deleteProduct = async (id) => {
         try {
-
-            const response =
-                await api.get("/products");
-
-            setProducts(response.data);
-
-        } catch (error) {
-
-            console.log(error);
+            await api.delete(`/products/${id}`);
+            setData((d) => ({ ...d, content: d.content.filter((p) => p.id !== id) }));
+        } catch (err) {
+            alert(getErrorMessage(err, "Could not delete product"));
         }
     };
-
-    const filteredProducts =
-        products.filter(product =>
-            product.name
-                ?.toLowerCase()
-                .includes(
-                    search.toLowerCase()
-                )
-        );
 
     return (
         <>
@@ -68,51 +56,39 @@ function Products() {
 
             <div className="container mt-5">
 
-                <h1
-                    className="text-center fw-bold mb-4">
-
-                    Featured Products
-
-                </h1>
+                <h1 className="text-center fw-bold mb-4">Featured Products</h1>
 
                 <div className="row mb-4">
-
                     <div className="col-md-6 mx-auto">
-
                         <input
                             type="text"
                             className="form-control form-control-lg"
                             placeholder="Search products..."
                             value={search}
-                            onChange={(e) =>
-                                setSearch(
-                                    e.target.value
-                                )
-                            }
+                            onChange={(e) => setSearch(e.target.value)}
                         />
-
                     </div>
-
                 </div>
+
+                {error && <div className="alert alert-danger">{error}</div>}
+
+                {!error && data.content.length === 0 && (
+                    <div className="alert alert-info text-center">No products found</div>
+                )}
 
                 <div className="row">
-
-                    {filteredProducts.map(product => (
-
-                        <div
-                            key={product.id}
-                            className="col-md-4 mb-4">
-
-                            <ProductCard
-                                product={product}
-                                onDelete={deleteProduct}
-                            />
-
+                    {data.content.map((product) => (
+                        <div key={product.id} className="col-md-4 mb-4">
+                            <ProductCard product={product} onDelete={deleteProduct} />
                         </div>
-
                     ))}
-
                 </div>
+
+                <Pagination
+                    page={data.page}
+                    totalPages={data.totalPages}
+                    onChange={setPage}
+                />
 
             </div>
         </>

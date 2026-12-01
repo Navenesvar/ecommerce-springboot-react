@@ -8,8 +8,11 @@ import org.springframework.stereotype.Repository;
 import com.project.ecommerce.entity.User;
 
 @Repository
-public interface UserRepository
-        extends JpaRepository<User,Long> {
+public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByEmail(String email);
+
+    Optional<User> findByEmailIgnoreCase(String email);
+
+    boolean existsByEmailIgnoreCase(String email);
 }

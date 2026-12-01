@@ -8,6 +8,7 @@ import Orders from "./pages/Orders";
 import AdminAddProduct from "./pages/AdminAddProduct";
 import AdminDashboard from "./pages/Admindashboard";
 import AdminEditProduct from "./pages/AdminEditProduct";
+import ProtectedRoute from "./components/ProtectedRoute";
 function App() {
 
   return (
@@ -37,27 +38,27 @@ function App() {
 
         <Route
           path="/cart"
-          element={<Cart />}
+          element={<ProtectedRoute><Cart /></ProtectedRoute>}
         />
 
         <Route
           path="/orders"
-          element={<Orders />}
+          element={<ProtectedRoute><Orders /></ProtectedRoute>}
         />
 
         <Route
         path="/admin/add-product"
-        element={<AdminAddProduct />}
+        element={<ProtectedRoute adminOnly><AdminAddProduct /></ProtectedRoute>}
         />
 
         <Route
           path="/admin"
-          element={<AdminDashboard />}
+          element={<ProtectedRoute adminOnly><AdminDashboard /></ProtectedRoute>}
         />
 
         <Route
           path="/admin/edit-product/:id"
-          element={<AdminEditProduct />}
+          element={<ProtectedRoute adminOnly><AdminEditProduct /></ProtectedRoute>}
         />
         
       </Routes>

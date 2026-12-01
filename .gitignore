@@ -18,3 +18,13 @@ dist/
 
 # Environment
 .env
+
+# Local config / secrets
+.env
+.env.*
+!.env.example
+
+# Build output
+target/
+node_modules/
+dist/

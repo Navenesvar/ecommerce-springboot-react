@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import api from "../services/api";
 import Navbar from "../components/Navbar";
+import { getErrorMessage } from "../utils/errors";
 
 function AdminEditProduct() {
 
@@ -13,27 +14,15 @@ function AdminEditProduct() {
         name: "",
         description: "",
         price: "",
-        imageUrl: ""
+        imageUrl: "",
+        stock: 0
     });
 
     useEffect(() => {
-        loadProduct();
-    }, []);
-
-    const loadProduct = async () => {
-
-        try {
-
-            const response =
-                await api.get(`/products/${id}`);
-
-            setProduct(response.data);
-
-        } catch (error) {
-
-            console.log(error);
-        }
-    };
+        api.get(`/products/${id}`)
+            .then((response) => setProduct(response.data))
+            .catch((error) => alert(getErrorMessage(error, "Could not load product")));
+    }, [id]);
 
     const handleChange = (e) => {
 
@@ -49,17 +38,13 @@ function AdminEditProduct() {
 
         try {
 
-            await api.put(
-                `/products/${id}`,
-                product,
-                {
-                    headers: {
-                        Authorization:
-                            "Bearer " +
-                            localStorage.getItem("token")
-                    }
-                }
-            );
+            await api.put(`/products/${id}`, {
+                name: product.name,
+                description: product.description,
+                imageUrl: product.imageUrl,
+                price: Number(product.price),
+                stock: Number(product.stock)
+            });
 
             alert("Product Updated");
 
@@ -67,7 +52,7 @@ function AdminEditProduct() {
 
         } catch (error) {
 
-            console.log(error);
+            alert(getErrorMessage(error, "Failed to update product"));
         }
     };
 
@@ -94,7 +79,7 @@ function AdminEditProduct() {
                         type="text"
                         name="description"
                         className="form-control mb-3"
-                        value={product.description}
+                        value={product.description ?? ""}
                         onChange={handleChange}
                         placeholder="Description"
                     />
@@ -109,10 +94,21 @@ function AdminEditProduct() {
                     />
 
                     <input
+                        type="number"
+                        name="stock"
+                        min="0"
+                        step="1"
+                        className="form-control mb-3"
+                        value={product.stock}
+                        onChange={handleChange}
+                        placeholder="Stock"
+                    />
+
+                    <input
                         type="text"
                         name="imageUrl"
                         className="form-control mb-3"
-                        value={product.imageUrl}
+                        value={product.imageUrl ?? ""}
                         onChange={handleChange}
                         placeholder="Image URL"
                     />

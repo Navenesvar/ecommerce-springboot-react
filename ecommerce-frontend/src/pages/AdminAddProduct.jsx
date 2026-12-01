@@ -1,6 +1,7 @@
 import { useState } from "react";
 import api from "../services/api";
 import Navbar from "../components/Navbar";
+import { getErrorMessage } from "../utils/errors";
 
 function AdminAddProduct() {
 
@@ -8,7 +9,8 @@ function AdminAddProduct() {
         name: "",
         description: "",
         price: "",
-        imageUrl: ""
+        imageUrl: "",
+        stock: ""
     });
 
     const handleChange = (e) => {
@@ -25,17 +27,11 @@ function AdminAddProduct() {
 
         try {
 
-            await api.post(
-                "/products",
-                formData,
-                {
-                    headers: {
-                        Authorization:
-                            "Bearer " +
-                            localStorage.getItem("token")
-                    }
-                }
-            );
+            await api.post("/products", {
+                ...formData,
+                price: Number(formData.price),
+                stock: Number(formData.stock)
+            });
 
             alert("Product Added Successfully");
 
@@ -43,14 +39,13 @@ function AdminAddProduct() {
                 name: "",
                 description: "",
                 price: "",
-                imageUrl: ""
+                imageUrl: "",
+                stock: ""
             });
 
         } catch (error) {
 
-            console.log(error);
-
-            alert("Failed to add product");
+            alert(getErrorMessage(error, "Failed to add product"));
         }
     };
 
@@ -95,8 +90,25 @@ function AdminAddProduct() {
                         <input
                             type="number"
                             name="price"
+                            min="0.01"
+                            step="0.01"
                             className="form-control"
                             value={formData.price}
+                            onChange={handleChange}
+                            required
+                        />
+                    </div>
+
+                    <div className="mb-3">
+                        <label>Stock (units available)</label>
+
+                        <input
+                            type="number"
+                            name="stock"
+                            min="0"
+                            step="1"
+                            className="form-control"
+                            value={formData.stock}
                             onChange={handleChange}
                             required
                         />

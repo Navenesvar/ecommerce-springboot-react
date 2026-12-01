@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import api from "../services/api";
+import { getErrorMessage } from "../utils/errors";
 
 function Register() {
 
     const [name, setName] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
+    const [error, setError] = useState("");
 
     const navigate = useNavigate();
 
@@ -25,14 +27,11 @@ function Register() {
                 }
             );
 
-            alert("Registration Successful");
-
             navigate("/login");
 
-        } catch (error) {
+        } catch (err) {
 
-            alert("Registration Failed");
-            console.log(error);
+            setError(getErrorMessage(err, "Registration failed"));
         }
     };
 
@@ -66,6 +65,10 @@ function Register() {
                     >
                         Join our E-Commerce Store
                     </p>
+
+                    {error && (
+                        <div className="alert alert-danger">{error}</div>
+                    )}
 
                     <form onSubmit={register}>
 
@@ -116,7 +119,9 @@ function Register() {
                             <input
                                 type="password"
                                 className="form-control form-control-lg"
-                                placeholder="Create password"
+                                placeholder="At least 8 characters"
+                                minLength={8}
+                                maxLength={72}
                                 value={password}
                                 onChange={(e) =>
                                     setPassword(e.target.value)

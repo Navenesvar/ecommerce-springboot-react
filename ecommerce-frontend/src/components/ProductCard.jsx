@@ -1,97 +1,68 @@
+import { useState } from "react";
 import api from "../services/api";
 import { Link, useNavigate } from "react-router-dom";
-import { getRoleFromToken } from "../utils/jwt";
+import { getRoleFromToken, isLoggedIn } from "../utils/jwt";
+import { getErrorMessage } from "../utils/errors";
 
 function ProductCard({ product, onDelete }) {
 
     const navigate = useNavigate();
+    const [adding, setAdding] = useState(false);
 
-    const token = localStorage.getItem("token");
     const role = getRoleFromToken();
-
-    console.log("ROLE =", role);
+    const stock = product.stock ?? 0;
+    const outOfStock = stock <= 0;
 
     const addToCart = async () => {
 
-        const token = localStorage.getItem("token");
-
-        if (!token) {
-
+        if (!isLoggedIn()) {
             alert("Please login first");
-
             navigate("/login");
-
             return;
         }
 
+        setAdding(true);
+
         try {
-
-            await api.post(
-                "/cart",
-                {
-                    productId: product.id,
-                    quantity: 1
-                },
-                {
-                    headers: {
-                        Authorization: `Bearer ${token}`
-                    }
-                }
-            );
-
+            await api.post("/cart", { productId: product.id, quantity: 1 });
             alert("Added To Cart");
-
         } catch (error) {
-
-            console.log(error);
-
-            alert("Failed To Add Product");
+            alert(getErrorMessage(error, "Failed To Add Product"));
+        } finally {
+            setAdding(false);
         }
     };
 
     const handleDelete = () => {
-
-        if (
-            window.confirm(
-                "Are you sure you want to delete this product?"
-            )
-        ) {
-
+        if (window.confirm("Are you sure you want to delete this product?")) {
             onDelete(product.id);
         }
     };
 
     return (
-
         <div className="card border-0 shadow-lg h-100">
 
             <img
-                src={
-                    product.imageUrl ||
-                    "https://via.placeholder.com/300"
-                }
+                src={product.imageUrl || "https://via.placeholder.com/300"}
                 className="card-img-top"
                 alt={product.name}
-                style={{
-                    height: "220px",
-                    objectFit: "cover"
-                }}
+                style={{ height: "220px", objectFit: "cover" }}
             />
 
             <div className="card-body">
+                <h4 className="fw-bold">{product.name}</h4>
 
-                <h4 className="fw-bold">
-                    {product.name}
-                </h4>
+                <p className="text-muted">{product.description}</p>
 
-                <p className="text-muted">
-                    {product.description}
-                </p>
+                <h3 className="text-success">₹{product.price}</h3>
 
-                <h3 className="text-success">
-                    ₹{product.price}
-                </h3>
-
+                {outOfStock ? (
+                    <span className="badge bg-secondary">Out of stock</span>
+                ) : stock <= 5 ? (
+                    <span className="badge bg-warning text-dark">Only {stock} left</span>
+                ) : (
+                    <span className="badge bg-success">In stock</span>
+                )}
             </div>
 
             <div className="card-footer bg-white border-0">
@@ -99,8 +70,9 @@ function ProductCard({ product, onDelete }) {
                 <button
                     className="btn btn-primary w-100"
                     onClick={addToCart}
+                    disabled={outOfStock || adding}
                 >
-                    Add To Cart
+                    {outOfStock ? "Out of stock" : adding ? "Adding..." : "Add To Cart"}
                 </button>
 
                 {role === "ADMIN" && (
@@ -124,7 +96,6 @@ function ProductCard({ product, onDelete }) {
                 )}
 
             </div>
-
         </div>
     );
 }

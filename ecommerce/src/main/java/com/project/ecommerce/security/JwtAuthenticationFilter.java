@@ -2,30 +2,24 @@ package com.project.ecommerce.security;
 
 import java.io.IOException;
 
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.springframework.security.authentication
-        .UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority
-        .AuthorityUtils;
-import org.springframework.security.core.context
-        .SecurityContextHolder;
-import org.springframework.stereotype.Component;
-import org.springframework.web.filter
-        .OncePerRequestFilter;
-
 @Component
-public class JwtAuthenticationFilter
-        extends OncePerRequestFilter {
+public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtUtil jwtUtil;
 
-    public JwtAuthenticationFilter(
-            JwtUtil jwtUtil) {
-
+    public JwtAuthenticationFilter(JwtUtil jwtUtil) {
         this.jwtUtil = jwtUtil;
     }
 
@@ -33,51 +27,34 @@ public class JwtAuthenticationFilter
     protected void doFilterInternal(
             HttpServletRequest request,
             HttpServletResponse response,
-            FilterChain filterChain)
-            throws ServletException, IOException {
+            FilterChain filterChain) throws ServletException, IOException {
 
-        String header =
-                request.getHeader(
-                        "Authorization"
-                );
+        String header = request.getHeader("Authorization");
 
-        if (header != null &&
-                header.startsWith("Bearer ")) {
+        if (header != null && header.startsWith("Bearer ")) {
+            try {
+                Claims claims = jwtUtil.parseClaims(header.substring(7).trim());
+                String email = claims.getSubject();
+                String role = claims.get("role", String.class);
 
-            String token =
-                    header.substring(7);
+                if (email != null && role != null
+                        && SecurityContextHolder.getContext().getAuthentication() == null) {
 
-            if (jwtUtil.validateToken(token)) {
+                    UsernamePasswordAuthenticationToken auth =
+                            new UsernamePasswordAuthenticationToken(
+                                    email,
+                                    null,
+                                    AuthorityUtils.createAuthorityList("ROLE_" + role));
 
-                String email =
-                        jwtUtil.extractEmail(
-                                token
-                        );
-
-                String role =
-                        jwtUtil.extractRole(
-                                token
-                        );
-
-                UsernamePasswordAuthenticationToken auth =
-                        new UsernamePasswordAuthenticationToken(
-                                email,
-                                null,
-                                AuthorityUtils
-                                        .createAuthorityList(
-                                                "ROLE_" + role
-                                        )
-                        );
-
-                SecurityContextHolder
-                        .getContext()
-                        .setAuthentication(auth);
+                    SecurityContextHolder.getContext().setAuthentication(auth);
+                }
+            } catch (Exception ignored) {
+                // Invalid / expired / forged token: leave the request unauthenticated.
+                // Protected endpoints will answer 401 through the authentication entry point.
+                SecurityContextHolder.clearContext();
             }
         }
 
-        filterChain.doFilter(
-                request,
-                response
-        );
+        filterChain.doFilter(request, response);
     }
 }

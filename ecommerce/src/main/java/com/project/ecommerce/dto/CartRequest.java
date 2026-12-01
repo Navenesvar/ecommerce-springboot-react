@@ -1,11 +1,31 @@
 package com.project.ecommerce.dto;
 
-import lombok.Data;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 
-@Data
+/** Add-to-cart payload. The user always comes from the JWT, never from the request body. */
 public class CartRequest {
 
-    private Long userId;
+    @NotNull(message = "Product is required")
     private Long productId;
+
+    @NotNull(message = "Quantity is required")
+    @Min(value = 1, message = "Quantity must be at least 1")
+    @Max(value = 1000, message = "Quantity is too large")
     private Integer quantity;
+
+    public CartRequest() {
+    }
+
+    public CartRequest(Long productId, Integer quantity) {
+        this.productId = productId;
+        this.quantity = quantity;
+    }
+
+    public Long getProductId() { return productId; }
+    public void setProductId(Long productId) { this.productId = productId; }
+
+    public Integer getQuantity() { return quantity; }
+    public void setQuantity(Integer quantity) { this.quantity = quantity; }
 }

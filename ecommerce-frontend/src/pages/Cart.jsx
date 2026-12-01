@@ -2,128 +2,68 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../services/api";
 import Navbar from "../components/Navbar";
+import { getErrorMessage } from "../utils/errors";
 
 function Cart() {
 
     const [cartItems, setCartItems] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [message, setMessage] = useState("");
+    const [address, setAddress] = useState("");
+    const [paymentMethod, setPaymentMethod] = useState("COD");
+    const [placing, setPlacing] = useState(false);
     const navigate = useNavigate();
 
     useEffect(() => {
-        loadCart();
+        api.get("/cart")
+            .then((response) => setCartItems(response.data))
+            .catch((error) => setMessage(getErrorMessage(error, "Could not load cart")))
+            .finally(() => setLoading(false));
     }, []);
 
-    const loadCart = async () => {
-
-        try {
-
-            const response = await api.get(
-                "/cart",
-                {
-                    headers: {
-                        Authorization:
-                            "Bearer " +
-                            localStorage.getItem("token")
-                    }
-                }
-            );
-
-            console.log("Cart Data:", response.data);
-
-            setCartItems(response.data);
-
-        } catch (error) {
-
-            console.log(error);
-        }
-    };
-
     const removeItem = async (id) => {
-
         try {
-
-            await api.delete(
-                `/cart/${id}`,
-                {
-                    headers: {
-                        Authorization:
-                            "Bearer " +
-                            localStorage.getItem("token")
-                    }
-                }
-            );
-
-            setCartItems(items =>
-                items.filter(item => item.id !== id)
-            );
-
+            await api.delete(`/cart/${id}`);
+            setCartItems((items) => items.filter((item) => item.id !== id));
+            setMessage("");
         } catch (error) {
-
-            console.log(error);
+            setMessage(getErrorMessage(error));
         }
     };
 
-    const increaseQty = (id) => {
-
-        setCartItems(items =>
-            items.map(item =>
-                item.id === id
-                    ? {
-                        ...item,
-                        quantity: item.quantity + 1
-                    }
-                    : item
-            )
-        );
-    };
-
-    const decreaseQty = (id) => {
-
-        setCartItems(items =>
-            items.map(item =>
-                item.id === id && item.quantity > 1
-                    ? {
-                        ...item,
-                        quantity: item.quantity - 1
-                    }
-                    : item
-            )
-        );
-    };
-
-    const placeOrder = async () => {
+    // + / - are saved on the server; the screen shows what the server returns.
+    const changeQty = async (item, delta) => {
+        const quantity = item.quantity + delta;
+        if (quantity < 1) return;
 
         try {
+            const response = await api.put(`/cart/${item.id}`, { quantity });
+            setCartItems((items) => items.map((i) => (i.id === item.id ? response.data : i)));
+            setMessage("");
+        } catch (error) {
+            setMessage(getErrorMessage(error));
+        }
+    };
 
-            await api.post(
-                "/orders/place",
-                {},
-                {
-                    headers: {
-                        Authorization:
-                            "Bearer " +
-                            localStorage.getItem("token")
-                    }
-                }
-            );
+    const placeOrder = async (e) => {
+        e.preventDefault();
+        setPlacing(true);
+        setMessage("");
 
-            alert("Order Placed Successfully");
-
+        try {
+            await api.post("/orders/place", {
+                shippingAddress: address,
+                paymentMethod
+            });
             navigate("/orders");
-
         } catch (error) {
-
-            console.log(error);
-
-            alert("Failed to place order");
+            setMessage(getErrorMessage(error, "Failed to place order"));
+        } finally {
+            setPlacing(false);
         }
     };
 
-    const total = cartItems.reduce(
-        (sum, item) =>
-            sum +
-            ((item.product?.price || 0) * item.quantity),
-        0
-    );
+    const total = cartItems.reduce((sum, item) => sum + item.subtotal, 0);
 
     return (
         <>
@@ -131,97 +71,106 @@ function Cart() {
 
             <div className="container mt-5">
 
-                <h1 className="mb-4">
-                    Shopping Cart
-                </h1>
+                <h1 className="mb-4">Shopping Cart</h1>
 
-                {cartItems.length === 0 ? (
-                    <div className="alert alert-info">
-                        Cart is empty
-                    </div>
+                {message && <div className="alert alert-danger">{message}</div>}
+
+                {loading ? (
+                    <p>Loading...</p>
+                ) : cartItems.length === 0 ? (
+                    <div className="alert alert-info">Cart is empty</div>
                 ) : (
-                    cartItems.map(item => (
+                    <>
+                        {cartItems.map((item) => (
+                            <div key={item.id} className="card shadow-sm mb-3">
+                                <div className="card-body">
 
-                        <div
-                            key={item.id}
-                            className="card shadow-sm mb-3"
-                        >
-                            <div className="card-body">
+                                    <h4>{item.product?.name || "Product"}</h4>
 
-                                <h4>
-                                    {item.product?.name || "Product"}
-                                </h4>
+                                    <p>₹{item.product?.price || 0}</p>
 
-                                <p>
-                                    ₹{item.product?.price || 0}
-                                </p>
+                                    <div className="d-flex align-items-center gap-3">
+                                        <button
+                                            className="btn btn-danger"
+                                            onClick={() => changeQty(item, -1)}
+                                            disabled={item.quantity <= 1}
+                                        >
+                                            -
+                                        </button>
 
-                                <div className="d-flex align-items-center gap-3">
+                                        <h5 className="mb-0">{item.quantity}</h5>
+
+                                        <button
+                                            className="btn btn-success"
+                                            onClick={() => changeQty(item, 1)}
+                                            disabled={item.quantity >= (item.product?.stock ?? 0)}
+                                        >
+                                            +
+                                        </button>
+
+                                        <small className="text-muted">
+                                            {item.product?.stock ?? 0} in stock
+                                        </small>
+                                    </div>
+
+                                    <h5 className="mt-3">Subtotal : ₹{item.subtotal}</h5>
 
                                     <button
-                                        className="btn btn-danger"
-                                        onClick={() =>
-                                            decreaseQty(item.id)
-                                        }
+                                        className="btn btn-outline-danger mt-2"
+                                        onClick={() => removeItem(item.id)}
                                     >
-                                        -
-                                    </button>
-
-                                    <h5 className="mb-0">
-                                        {item.quantity}
-                                    </h5>
-
-                                    <button
-                                        className="btn btn-success"
-                                        onClick={() =>
-                                            increaseQty(item.id)
-                                        }
-                                    >
-                                        +
+                                        Remove Item
                                     </button>
 
                                 </div>
-
-                                <h5 className="mt-3">
-
-                                    Subtotal : ₹
-                                    {
-                                        (item.product?.price || 0)
-                                        *
-                                        item.quantity
-                                    }
-
-                                </h5>
-
-                                <button
-                                    className="btn btn-outline-danger mt-2"
-                                    onClick={() =>
-                                        removeItem(item.id)
-                                    }
-                                >
-                                    Remove Item
-                                </button>
-
                             </div>
-                        </div>
+                        ))}
 
-                    ))
+                        <form className="card shadow p-4 mb-5" onSubmit={placeOrder}>
+
+                            <h3>Total : ₹{Math.round(total * 100) / 100}</h3>
+
+                            <div className="mt-3">
+                                <label className="form-label">Shipping address</label>
+                                <textarea
+                                    className="form-control"
+                                    rows={3}
+                                    value={address}
+                                    onChange={(e) => setAddress(e.target.value)}
+                                    maxLength={500}
+                                    required
+                                />
+                            </div>
+
+                            <div className="mt-3">
+                                <label className="form-label">Payment method</label>
+                                <select
+                                    className="form-select"
+                                    value={paymentMethod}
+                                    onChange={(e) => setPaymentMethod(e.target.value)}
+                                >
+                                    <option value="COD">Cash on delivery</option>
+                                    <option value="CARD">Card (simulated)</option>
+                                    <option value="UPI">UPI (simulated)</option>
+                                </select>
+                                {paymentMethod !== "COD" && (
+                                    <div className="form-text">
+                                        Demo mode: no real payment is taken.
+                                    </div>
+                                )}
+                            </div>
+
+                            <button
+                                type="submit"
+                                className="btn btn-primary mt-4"
+                                disabled={placing}
+                            >
+                                {placing ? "Placing order..." : "Place Order"}
+                            </button>
+
+                        </form>
+                    </>
                 )}
-
-                <div className="card shadow p-4">
-
-                    <h3>
-                        Total : ₹{total}
-                    </h3>
-
-                    <button
-                        className="btn btn-primary mt-3"
-                        onClick={placeOrder}
-                    >
-                        Place Order
-                    </button>
-
-                </div>
 
             </div>
         </>

@@ -1,42 +1,51 @@
 import { useEffect, useState } from "react";
 import api from "../services/api";
 import Navbar from "../components/Navbar";
+import Pagination from "../components/Pagination";
+import { getErrorMessage } from "../utils/errors";
+
+const STATUS_STYLE = {
+    PLACED: "bg-primary",
+    PAID: "bg-success",
+    SHIPPED: "bg-info text-dark",
+    DELIVERED: "bg-success",
+    CANCELLED: "bg-secondary"
+};
+
+const PAGE_SIZE = 5;
 
 function Orders() {
 
-    const [orders, setOrders] = useState([]);
+    const [data, setData] = useState({ content: [], page: 0, totalPages: 0 });
+    const [page, setPage] = useState(0);
+    const [loading, setLoading] = useState(true);
+    const [message, setMessage] = useState("");
 
     useEffect(() => {
-        loadOrders();
-    }, []);
+        let cancelled = false;
 
-    const loadOrders = async () => {
+        api.get("/orders/my-orders", { params: { page, size: PAGE_SIZE } })
+            .then((response) => { if (!cancelled) setData(response.data); })
+            .catch((error) => { if (!cancelled) setMessage(getErrorMessage(error, "Could not load orders")); })
+            .finally(() => { if (!cancelled) setLoading(false); });
 
-    console.log(
-        "Token:",
-        localStorage.getItem("token")
-    );
+        return () => { cancelled = true; };
+    }, [page]);
 
-    try {
+    const cancelOrder = async (id) => {
+        if (!window.confirm("Cancel this order?")) return;
 
-        const response = await api.get(
-            "/orders/my-orders",
-            {
-                headers: {
-                    Authorization:
-                        "Bearer " +
-                        localStorage.getItem("token")
-                }
-            }
-        );
-
-        setOrders(response.data);
-
-    } catch(error) {
-
-        console.log(error);
-    }
-};
+        try {
+            const response = await api.post(`/orders/${id}/cancel`);
+            setData((d) => ({
+                ...d,
+                content: d.content.map((o) => (o.id === id ? response.data : o))
+            }));
+            setMessage("");
+        } catch (error) {
+            setMessage(getErrorMessage(error, "Could not cancel order"));
+        }
+    };
 
     return (
         <>
@@ -44,50 +53,80 @@ function Orders() {
 
             <div className="container mt-5">
 
-                <h1 className="mb-4">
-                    My Orders
-                </h1>
+                <h1 className="mb-4">My Orders</h1>
 
-                {orders.length === 0 ? (
-                    <div className="alert alert-info">
-                        No Orders Found
-                    </div>
+                {message && <div className="alert alert-danger">{message}</div>}
+
+                {loading ? (
+                    <p>Loading...</p>
+                ) : data.content.length === 0 ? (
+                    <div className="alert alert-info">No Orders Found</div>
                 ) : (
-                    orders.map(order => (
-
-                        <div
-                            key={order.id}
-                            className="card shadow-sm mb-3"
-                        >
+                    data.content.map((order) => (
+                        <div key={order.id} className="card shadow-sm mb-3">
                             <div className="card-body">
 
-                                <h4>
-                                    {order.product?.name}
-                                </h4>
+                                <div className="d-flex justify-content-between align-items-start">
+                                    <div>
+                                        <h5 className="mb-1">Order #{order.id}</h5>
+                                        <small className="text-muted">
+                                            {order.createdAt
+                                                ? new Date(order.createdAt).toLocaleString()
+                                                : "Date not recorded"}
+                                        </small>
+                                    </div>
 
-                                <p>
-                                    ₹{order.product?.price}
-                                </p>
+                                    <span className={`badge ${STATUS_STYLE[order.status] || "bg-dark"}`}>
+                                        {order.status || "—"}
+                                    </span>
+                                </div>
 
-                                <p>
-                                    Quantity :
-                                    {" "}
-                                    {order.quantity}
-                                </p>
+                                <ul className="list-group list-group-flush my-3">
+                                    {order.items.map((item, index) => (
+                                        <li
+                                            key={index}
+                                            className="list-group-item d-flex justify-content-between px-0"
+                                        >
+                                            <span>
+                                                {item.productName} × {item.quantity}
+                                                <small className="text-muted"> (₹{item.unitPrice} each)</small>
+                                            </span>
+                                            <span>₹{item.lineTotal}</span>
+                                        </li>
+                                    ))}
+                                </ul>
 
-                                <h5>
-                                    Total : ₹
-                                    {
-                                        order.quantity *
-                                        (order.product?.price || 0)
-                                    }
-                                </h5>
+                                <div className="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <h5 className="mb-0">Total : ₹{order.totalAmount}</h5>
+                                        <small className="text-muted">
+                                            Payment: {order.paymentMethod || "—"} ({order.paymentStatus || "—"})
+                                        </small>
+                                        {order.shippingAddress && (
+                                            <div>
+                                                <small className="text-muted">
+                                                    Ship to: {order.shippingAddress}
+                                                </small>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {(order.status === "PLACED" || order.status === "PAID") && (
+                                        <button
+                                            className="btn btn-outline-danger"
+                                            onClick={() => cancelOrder(order.id)}
+                                        >
+                                            Cancel Order
+                                        </button>
+                                    )}
+                                </div>
 
                             </div>
                         </div>
-
                     ))
                 )}
+
+                <Pagination page={data.page} totalPages={data.totalPages} onChange={setPage} />
 
             </div>
         </>

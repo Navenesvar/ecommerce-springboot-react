@@ -1,22 +1,34 @@
 package com.project.ecommerce.service;
 
-import com.project.ecommerce.entity.Product;
-import com.project.ecommerce.repository.ProductRepository;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-
-import org.mockito.InjectMocks;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 
-import java.util.Arrays;
-import java.util.List;
-import java.util.Optional;
-
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import com.project.ecommerce.entity.Product;
+import com.project.ecommerce.exception.ResourceNotFoundException;
+import com.project.ecommerce.repository.CartRepository;
+import com.project.ecommerce.repository.ProductRepository;
 
 @ExtendWith(MockitoExtension.class)
 class ProductServiceTest {
@@ -24,125 +36,122 @@ class ProductServiceTest {
     @Mock
     private ProductRepository repository;
 
-    @InjectMocks
+    @Mock
+    private CartRepository cartRepository;
+
     private ProductService service;
 
     private Product product;
 
     @BeforeEach
     void setUp() {
+        service = new ProductService(repository, cartRepository);
 
         product = new Product();
-
         product.setId(1L);
         product.setName("Laptop");
         product.setDescription("Gaming Laptop");
         product.setPrice(75000.0);
         product.setImageUrl("image.jpg");
+        product.setStock(3);
     }
 
     @Test
-    void testSaveProduct() {
+    void saveProduct() {
+        when(repository.save(product)).thenReturn(product);
 
-        when(repository.save(product))
-                .thenReturn(product);
+        Product saved = service.save(product);
 
-        Product savedProduct =
-                service.save(product);
-
-        assertNotNull(savedProduct);
-        assertEquals("Laptop",
-                savedProduct.getName());
-
-        verify(repository, times(1))
-                .save(product);
+        assertNotNull(saved);
+        assertEquals("Laptop", saved.getName());
     }
 
     @Test
-    void testGetAllProducts() {
+    void searchWithoutQueryReturnsEverythingPaged() {
+        Page<Product> page = new PageImpl<>(List.of(product));
+        when(repository.findAll(any(Pageable.class))).thenReturn(page);
 
-        List<Product> products =
-                Arrays.asList(product);
+        Page<Product> result = service.search("  ", 0, 12);
 
-        when(repository.findAll())
-                .thenReturn(products);
-
-        List<Product> result =
-                service.getAll();
-
-        assertEquals(1, result.size());
-
-        verify(repository, times(1))
-                .findAll();
+        assertEquals(1, result.getTotalElements());
+        verify(repository, never()).findByNameContainingIgnoreCase(any(String.class), any(Pageable.class));
     }
 
     @Test
-    void testGetProductById() {
+    void searchWithQueryFiltersByName() {
+        Page<Product> page = new PageImpl<>(List.of(product));
+        when(repository.findByNameContainingIgnoreCase(eq("lap"), any(Pageable.class))).thenReturn(page);
 
-        when(repository.findById(1L))
-                .thenReturn(Optional.of(product));
+        Page<Product> result = service.search(" lap ", 0, 12);
 
-        Optional<Product> result =
-                service.getById(1L);
+        assertEquals(1, result.getContent().size());
+    }
+
+    @Test
+    void searchClampsPageSizeAndNegativePage() {
+        when(repository.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
+
+        service.search(null, -5, 100000);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(repository).findAll(captor.capture());
+        assertEquals(0, captor.getValue().getPageNumber());
+        assertEquals(ProductService.MAX_PAGE_SIZE, captor.getValue().getPageSize());
+    }
+
+    @Test
+    void getProductById() {
+        when(repository.findById(1L)).thenReturn(Optional.of(product));
+
+        Optional<Product> result = service.getById(1L);
 
         assertTrue(result.isPresent());
-
-        assertEquals(
-                "Laptop",
-                result.get().getName()
-        );
+        assertEquals("Laptop", result.get().getName());
     }
 
     @Test
-    void testUpdateProduct() {
+    void updateProductChangesAllFieldsIncludingStock() {
+        Product updated = new Product();
+        updated.setName("MacBook");
+        updated.setDescription("Apple Laptop");
+        updated.setPrice(120000.0);
+        updated.setImageUrl("mac.jpg");
+        updated.setStock(9);
 
-        Product updatedProduct =
-                new Product();
+        when(repository.findById(1L)).thenReturn(Optional.of(product));
+        when(repository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        updatedProduct.setName("MacBook");
-        updatedProduct.setDescription("Apple Laptop");
-        updatedProduct.setPrice(120000.0);
-        updatedProduct.setImageUrl("mac.jpg");
+        Product result = service.update(1L, updated);
 
-        when(repository.findById(1L))
-                .thenReturn(Optional.of(product));
-
-        when(repository.save(any(Product.class)))
-                .thenAnswer(
-                        invocation ->
-                                invocation.getArgument(0)
-                );
-
-        Product result =
-                service.update(
-                        1L,
-                        updatedProduct
-                );
-
-        assertEquals(
-                "MacBook",
-                result.getName()
-        );
-
-        assertEquals(
-                120000.0,
-                result.getPrice()
-        );
-
-        verify(repository)
-                .save(any(Product.class));
+        assertEquals("MacBook", result.getName());
+        assertEquals(120000.0, result.getPrice());
+        assertEquals(9, result.getStock());
     }
 
     @Test
-    void testDeleteProduct() {
+    void updateMissingProductIsNotFound() {
+        when(repository.findById(42L)).thenReturn(Optional.empty());
 
-        doNothing()
-                .when(repository)
-                .deleteById(1L);
+        assertThrows(ResourceNotFoundException.class, () -> service.update(42L, new Product()));
+    }
+
+    @Test
+    void deleteRemovesTheProductFromCartsFirst() {
+        when(repository.existsById(1L)).thenReturn(true);
 
         service.delete(1L);
 
-        verify(repository, times(1))
-                .deleteById(1L);
+        InOrder order = inOrder(cartRepository, repository);
+        order.verify(cartRepository).deleteByProductId(1L);
+        order.verify(repository).deleteById(1L);
+    }
+
+    @Test
+    void deleteMissingProductIsNotFound() {
+        when(repository.existsById(42L)).thenReturn(false);
+
+        assertThrows(ResourceNotFoundException.class, () -> service.delete(42L));
+
+        verify(repository, never()).deleteById(any(Long.class));
     }
 }
